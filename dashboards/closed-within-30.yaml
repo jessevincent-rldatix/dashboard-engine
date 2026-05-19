@@ -1,0 +1,152 @@
+dashboard:
+  id: closed-within-30
+  title: "Closed Within 30 Days"
+  route: /closed-30
+  api_path: /risksafety/{customerCode}/closed-30
+  icon: Clock
+  description: "Tracks closure rates of risk and safety files within 30 days"
+
+  filters:
+    - id: dateRange
+      type: date-range
+      label: Date Range
+      field: event_date
+      presets:
+        - Last 30 Days
+        - Last 90 Days
+        - Last 12 Months
+        - YTD
+
+    - id: sites
+      type: multi-select
+      label: Sites
+      field: site
+      source_table: risk_and_safety_event_location_d
+
+    - id: departments
+      type: multi-select
+      label: Departments
+      field: department
+      source_table: risk_and_safety_event_location_d
+      depends_on: sites
+
+    - id: units
+      type: multi-select
+      label: Units
+      field: unit
+      source_table: risk_and_safety_event_location_d
+      depends_on: departments
+
+  datasource:
+    primary_table: risk_and_safety_event_f
+    joins:
+      - table: risk_and_safety_event_location_d
+        alias: loc
+        on: "event_id = loc.incident_id"
+    customer_filter:
+      table: risk_and_safety_customer_code_f
+      field: customer_code
+
+  cards:
+    - id: total-files
+      title: Total Files
+      metric: "COUNT(DISTINCT event_id)"
+      format: number
+
+    - id: closed-within-30
+      title: Closed Within 30 Days
+      metric: "COUNT(DISTINCT CASE WHEN time_to_close_days IS NOT NULL AND time_to_close_days <= 30 THEN event_id END)"
+      format: number
+
+    - id: closure-rate
+      title: Closure Rate
+      metric: "ROUND(COUNT(DISTINCT CASE WHEN time_to_close_days IS NOT NULL AND time_to_close_days <= 30 THEN event_id END) * 100.0 / NULLIF(COUNT(DISTINCT event_id), 0), 1)"
+      format: percentage
+
+  charts:
+    - id: closure-rate-timeline
+      type: line
+      title: Closure Rate Over Time
+      width: full
+      x:
+        field: event_month
+        label: Month
+      y:
+        field: closure_rate
+        label: Closure Rate (%)
+      query:
+        select: "main.event_month_num, main.event_month, main.event_year, ROUND(COUNT(DISTINCT CASE WHEN main.time_to_close_days IS NOT NULL AND main.time_to_close_days <= 30 THEN main.event_id END) * 100.0 / NULLIF(COUNT(DISTINCT main.event_id), 0), 1) as closure_rate"
+        group_by: "main.event_month_num, main.event_month, main.event_year"
+        order_by: "main.event_year, main.event_month_num"
+
+    - id: by-department
+      type: horizontal-bar
+      title: Closure Rate by Department
+      width: half
+      x:
+        field: closure_rate
+        label: Closure Rate (%)
+      y:
+        field: name
+        label: Department
+      show_percentage: false
+      query:
+        select: "loc.department as name, ROUND(COUNT(DISTINCT CASE WHEN main.time_to_close_days IS NOT NULL AND main.time_to_close_days <= 30 THEN main.event_id END) * 100.0 / NULLIF(COUNT(DISTINCT main.event_id), 0), 1) as closure_rate"
+        group_by: "loc.department"
+        order_by: "closure_rate DESC"
+
+    - id: by-event-type
+      type: horizontal-bar
+      title: Closure Rate by Event Type
+      width: half
+      x:
+        field: closure_rate
+        label: Closure Rate (%)
+      y:
+        field: name
+        label: Event Type
+      show_percentage: false
+      query:
+        select: "main.general_inc_type as name, ROUND(COUNT(DISTINCT CASE WHEN main.time_to_close_days IS NOT NULL AND main.time_to_close_days <= 30 THEN main.event_id END) * 100.0 / NULLIF(COUNT(DISTINCT main.event_id), 0), 1) as closure_rate"
+        group_by: "main.general_inc_type"
+        order_by: "closure_rate DESC"
+
+    - id: days-to-close-distribution
+      type: vertical-bar
+      title: Days to Close Distribution
+      width: full
+      x:
+        field: bucket
+        label: Days
+      y:
+        field: count
+        label: Files
+      query:
+        select: >
+          CASE
+            WHEN main.time_to_close_days <= 7 THEN '0-7'
+            WHEN main.time_to_close_days <= 14 THEN '8-14'
+            WHEN main.time_to_close_days <= 30 THEN '15-30'
+            WHEN main.time_to_close_days <= 60 THEN '31-60'
+            WHEN main.time_to_close_days <= 90 THEN '61-90'
+            ELSE '90+'
+          END as bucket,
+          COUNT(DISTINCT main.event_id) as count
+        group_by: "bucket"
+        order_by: "MIN(main.time_to_close_days)"
+        where: "main.time_to_close_days IS NOT NULL"
+
+  layout:
+    - type: cards
+      items: [total-files, closed-within-30, closure-rate]
+      columns: 3
+
+    - type: chart
+      items: [closure-rate-timeline]
+
+    - type: chart-grid
+      items: [by-department, by-event-type]
+      columns: 2
+
+    - type: chart
+      items: [days-to-close-distribution]

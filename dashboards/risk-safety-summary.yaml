@@ -1,0 +1,187 @@
+dashboard:
+  id: risk-safety-summary
+  title: "Risk & Safety Summary"
+  route: /summary
+  api_path: /risksafety/{customerCode}/summary
+  icon: ShieldAlert
+  description: "Overview of risk and safety events across the organization"
+
+  filters:
+    - id: dateRange
+      type: date-range
+      label: Date Range
+      field: event_date
+      presets:
+        - Last 30 Days
+        - Last 90 Days
+        - Last 12 Months
+        - YTD
+
+    - id: sites
+      type: multi-select
+      label: Sites
+      field: site
+      source_table: risk_and_safety_event_location_d
+
+    - id: departments
+      type: multi-select
+      label: Departments
+      field: department
+      source_table: risk_and_safety_event_location_d
+      depends_on: sites
+
+    - id: units
+      type: multi-select
+      label: Units
+      field: unit
+      source_table: risk_and_safety_event_location_d
+      depends_on: departments
+
+    - id: generalEventTypes
+      type: multi-select
+      label: Event Types
+      field: general_inc_type
+      source_table: risk_and_safety_event_f
+
+  datasource:
+    primary_table: risk_and_safety_event_f
+    joins:
+      - table: risk_and_safety_event_location_d
+        alias: loc
+        on: "event_id = loc.incident_id"
+    customer_filter:
+      table: risk_and_safety_customer_code_f
+      field: customer_code
+
+  cards:
+    - id: total-events
+      title: Total Events
+      metric: "COUNT(DISTINCT event_id)"
+      format: number
+
+    - id: patient-harm-events
+      title: Patient Harm Events
+      metric: "COUNT(DISTINCT CASE WHEN is_patient_harm = true THEN event_id END)"
+      format: number
+
+    - id: sentinel-events
+      title: Sentinel Events
+      metric: "COUNT(DISTINCT CASE WHEN is_sentinel_event = true THEN event_id END)"
+      format: number
+
+  charts:
+    - id: events-timeline
+      type: line
+      title: Events Timeline
+      width: full
+      x:
+        field: event_month
+        label: Month
+      y:
+        field: events
+        label: Events
+      query:
+        select: "main.event_month_num, main.event_month, main.event_year, COUNT(DISTINCT main.event_id) as events"
+        group_by: "main.event_month_num, main.event_month, main.event_year"
+        order_by: "main.event_year, main.event_month_num"
+
+    - id: events-by-type
+      type: horizontal-bar
+      title: Events by Type
+      width: half
+      x:
+        field: events
+        label: Events
+      y:
+        field: name
+        label: Type
+      show_percentage: true
+      query:
+        select: "main.general_inc_type as name, COUNT(DISTINCT main.event_id) as events"
+        group_by: "main.general_inc_type"
+        order_by: "events DESC"
+
+    - id: events-by-department
+      type: horizontal-bar
+      title: Events by Department
+      width: half
+      x:
+        field: events
+        label: Events
+      y:
+        field: name
+        label: Department
+      show_percentage: true
+      query:
+        select: "loc.department as name, COUNT(DISTINCT main.event_id) as events"
+        group_by: "loc.department"
+        order_by: "events DESC"
+
+    - id: events-by-unit
+      type: horizontal-bar
+      title: Events by Unit
+      width: half
+      x:
+        field: events
+        label: Events
+      y:
+        field: name
+        label: Unit
+      show_percentage: true
+      query:
+        select: "loc.unit as name, COUNT(DISTINCT main.event_id) as events"
+        group_by: "loc.unit"
+        order_by: "events DESC"
+
+    - id: patient-harm-by-unit
+      type: horizontal-bar
+      title: Patient Harm by Unit
+      width: half
+      x:
+        field: events
+        label: Events
+      y:
+        field: name
+        label: Unit
+      show_percentage: true
+      query:
+        select: "loc.unit as name, COUNT(DISTINCT main.event_id) as events"
+        group_by: "loc.unit"
+        order_by: "events DESC"
+        where: "main.is_patient_harm = true"
+
+    - id: events-by-time-period
+      type: heatmap
+      title: Events by Time Period
+      width: full
+      x:
+        field: event_time_period
+        label: Time Period
+      y:
+        field: event_day_of_week
+        label: Day of Week
+      value:
+        field: events
+      query:
+        select: "main.event_day_of_week, main.event_day_of_week_num, main.event_time_period, COUNT(DISTINCT main.event_id) as events"
+        group_by: "main.event_day_of_week, main.event_day_of_week_num, main.event_time_period"
+        order_by: "main.event_day_of_week_num, main.event_time_period"
+
+  layout:
+    - type: cards
+      items: [total-events, patient-harm-events, sentinel-events]
+      columns: 3
+
+    - type: chart
+      items: [events-timeline]
+
+    - type: chart-grid
+      items: [events-by-type, events-by-department]
+      columns: 2
+
+    - type: chart-grid
+      items: [events-by-unit, patient-harm-by-unit]
+      columns: 2
+
+    - type: chart
+      items: [events-by-time-period]

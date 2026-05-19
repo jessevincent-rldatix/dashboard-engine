@@ -1,0 +1,16 @@
+# Shared datasource configuration
+# Secrets use ${ENV_VAR} syntax - resolved at runtime from environment variables.
+# In production, these env vars are populated by AWS Secrets Manager.
+
+datasource:
+  type: databricks-sql
+  workspace_url: ${DATABRICKS_WORKSPACE_URL}
+  access_token: ${DATABRICKS_ACCESS_TOKEN}
+  warehouse_id: ${DATABRICKS_WAREHOUSE_ID}
+  catalog: ${DATABRICKS_CATALOG}
+  schema: ${DATABRICKS_SCHEMA}
+
+  # Connection settings
+  poll_interval_ms: 500
+  max_poll_attempts: 60
+  timeout_ms: 30000

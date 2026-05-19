@@ -1,0 +1,125 @@
+dashboard:
+  id: workplace-violence
+  title: "Workplace Violence"
+  route: /wpv
+  api_path: /risksafety/{customerCode}/wpv
+  icon: AlertTriangle
+  description: "Workplace violence incident tracking and analysis"
+
+  filters:
+    - id: dateRange
+      type: date-range
+      label: Date Range
+      field: event_date
+      presets:
+        - Last 30 Days
+        - Last 90 Days
+        - Last 12 Months
+        - YTD
+
+    - id: sites
+      type: multi-select
+      label: Sites
+      field: site
+      source_table: risk_and_safety_event_location_d
+
+    - id: departments
+      type: multi-select
+      label: Departments
+      field: department
+      source_table: risk_and_safety_event_location_d
+      depends_on: sites
+
+    - id: units
+      type: multi-select
+      label: Units
+      field: unit
+      source_table: risk_and_safety_event_location_d
+      depends_on: departments
+
+  datasource:
+    primary_table: risk_and_safety_event_f
+    joins:
+      - table: risk_and_safety_event_location_d
+        alias: loc
+        on: "event_id = loc.incident_id"
+    customer_filter:
+      table: risk_and_safety_customer_code_f
+      field: customer_code
+    base_filter: "main.general_inc_type = 'Workplace Violence'"
+
+  cards:
+    - id: total-incidents
+      title: Total Incidents
+      metric: "COUNT(DISTINCT event_id)"
+      format: number
+
+    - id: with-harm
+      title: With Patient Harm
+      metric: "COUNT(DISTINCT CASE WHEN is_patient_harm = true THEN event_id END)"
+      format: number
+
+    - id: sentinel
+      title: Sentinel Events
+      metric: "COUNT(DISTINCT CASE WHEN is_sentinel_event = true THEN event_id END)"
+      format: number
+
+  charts:
+    - id: incidents-timeline
+      type: line
+      title: Incidents Over Time
+      width: full
+      x:
+        field: event_month
+        label: Month
+      y:
+        field: events
+        label: Incidents
+      query:
+        select: "main.event_month_num, main.event_month, main.event_year, COUNT(DISTINCT main.event_id) as events"
+        group_by: "main.event_month_num, main.event_month, main.event_year"
+        order_by: "main.event_year, main.event_month_num"
+
+    - id: by-department
+      type: horizontal-bar
+      title: Incidents by Department
+      width: half
+      x:
+        field: events
+        label: Incidents
+      y:
+        field: name
+        label: Department
+      show_percentage: true
+      query:
+        select: "loc.department as name, COUNT(DISTINCT main.event_id) as events"
+        group_by: "loc.department"
+        order_by: "events DESC"
+
+    - id: by-severity
+      type: horizontal-bar
+      title: Incidents by Severity
+      width: half
+      x:
+        field: events
+        label: Incidents
+      y:
+        field: name
+        label: Severity
+      show_percentage: true
+      query:
+        select: "main.event_initial_severity_level as name, COUNT(DISTINCT main.event_id) as events"
+        group_by: "main.event_initial_severity_level"
+        order_by: "events DESC"
+
+  layout:
+    - type: cards
+      items: [total-incidents, with-harm, sentinel]
+      columns: 3
+
+    - type: chart
+      items: [incidents-timeline]
+
+    - type: chart-grid
+      items: [by-department, by-severity]
+      columns: 2
